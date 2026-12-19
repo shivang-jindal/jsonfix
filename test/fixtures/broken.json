@@ -1,0 +1,9 @@
+{
+  // app config
+  'name': 'demo',
+  "port": 3000,
+  "tags": ["a", "b",],
+  "ratio": NaN,
+  “smart”: ‘quoted’,
+  "enabled": True,
+}
