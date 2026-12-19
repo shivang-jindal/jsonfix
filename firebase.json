@@ -1,0 +1,7 @@
+﻿{
+  "hosting": {
+    "target": "jsonfix",
+    "public": "site",
+    "ignore": ["firebase.json", "**/.*"]
+  }
+}
