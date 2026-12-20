@@ -65,6 +65,33 @@ describe("main", () => {
     assert.match(h.out(), /"ok": true/);
   });
 
+  it("--diff prints a unified diff instead of the repaired JSON", () => {
+    const h = harness();
+    assert.equal(main([fixture("broken.json"), "--diff"], h.deps), 0);
+    const out = h.out();
+    assert.match(out, /^--- broken\.json$/m);
+    assert.match(out, /^\+\+\+ broken\.json \(repaired\)$/m);
+    assert.match(out, /^@@ /m);
+    assert.match(out, /^-\s+\/\/ app config$/m);
+    assert.match(out, /^-\s+'name': 'demo',$/m);
+    assert.match(out, /^\+\s+"name": "demo",$/m);
+  });
+
+  it("--diff with --out writes the file and still prints the diff", () => {
+    const written: Array<[string, string]> = [];
+    const h = harness({ writeFile: (file, content) => written.push([file, content]) });
+    assert.equal(main([fixture("broken.json"), "--diff", "--out", "fixed.json"], h.deps), 0);
+    assert.equal(written.length, 1);
+    assert.match(h.out(), /^@@ /m);
+  });
+
+  it("--diff prints nothing for valid JSON", () => {
+    const h = harness();
+    assert.equal(main([fixture("valid.json"), "--diff"], h.deps), 0);
+    assert.equal(h.out(), "");
+    assert.match(h.err(), /no changes needed/);
+  });
+
   it("--strict reports but never rewrites", () => {
     const h = harness();
     assert.equal(main([fixture("broken.json"), "--strict"], h.deps), 1);

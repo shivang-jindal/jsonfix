@@ -2,6 +2,7 @@ export interface Options {
   file: string | null;
   out: string | null;
   stdout: boolean;
+  diff: boolean;
   strict: boolean;
   watch: boolean;
   help: boolean;
@@ -17,7 +18,7 @@ export class UsageError extends Error {
 export const HELP = `jsonfix - repair broken JSON
 
 Usage:
-  jsonfix <file> [--out fixed.json | --stdout] [--strict] [--watch]
+  jsonfix <file> [--out fixed.json | --stdout] [--diff] [--strict] [--watch]
 
 Arguments:
   <file>        JSON file to repair (use - to read stdin)
@@ -25,6 +26,8 @@ Arguments:
 Options:
   --out <file>  Write the repaired JSON to this file instead of stdout
   --stdout      Print the repaired JSON to stdout (the default)
+  --diff        Print a unified diff (before/after) of every repair to stdout
+                instead of the repaired JSON
   --strict      Only report what is wrong; never rewrite. Exits 1 when there
                 is anything to report
   --watch       Keep running and re-repair the file every time it changes
@@ -41,7 +44,7 @@ Exit codes: 0 repaired or already valid, 1 could not be repaired (or --strict
 found problems), 2 usage or read error.`;
 
 export function parseArgs(argv: string[]): Options {
-  const options: Options = { file: null, out: null, stdout: false, strict: false, watch: false, help: false };
+  const options: Options = { file: null, out: null, stdout: false, diff: false, strict: false, watch: false, help: false };
   const positional: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -55,6 +58,8 @@ export function parseArgs(argv: string[]): Options {
       if (!options.out) throw new UsageError("--out needs a file path");
     } else if (arg === "--stdout") {
       options.stdout = true;
+    } else if (arg === "--diff") {
+      options.diff = true;
     } else if (arg === "--strict") {
       options.strict = true;
     } else if (arg === "--watch") {
@@ -72,6 +77,7 @@ export function parseArgs(argv: string[]): Options {
   if (positional.length === 0) throw new UsageError("missing <file>");
   if (positional.length > 1) throw new UsageError(`unexpected argument: ${positional[1]}`);
   if (options.out && options.stdout) throw new UsageError("--out and --stdout cannot be combined");
+  if (options.diff && options.strict) throw new UsageError("--diff and --strict cannot be combined (--strict never rewrites)");
   options.file = positional[0];
   return options;
 }

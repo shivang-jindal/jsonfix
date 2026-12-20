@@ -30,6 +30,15 @@ describe("parseArgs", () => {
     assert.equal(parseArgs(["a.json"]).watch, false);
   });
 
+  it("takes --diff", () => {
+    assert.equal(parseArgs(["a.json", "--diff"]).diff, true);
+    assert.equal(parseArgs(["a.json"]).diff, false);
+  });
+
+  it("rejects --diff together with --strict", () => {
+    assert.throws(() => parseArgs(["a.json", "--diff", "--strict"]), /cannot be combined/);
+  });
+
   it("rejects --out together with --stdout", () => {
     assert.throws(() => parseArgs(["a.json", "--out", "x.json", "--stdout"]), UsageError);
   });

@@ -3,6 +3,7 @@ import path from "node:path";
 import { HELP, parseArgs, UsageError } from "./args.ts";
 import type { Options } from "./args.ts";
 import { repairJson } from "./repair.ts";
+import { unifiedDiff } from "./diff.ts";
 
 export interface MainDeps {
   readFile: (file: string) => string;
@@ -96,10 +97,17 @@ function runOnce(file: string, options: Options, deps: MainDeps): number {
     deps.writeFile(options.out, result.output);
     const count = result.changes.length;
     deps.error(`jsonfix: wrote ${options.out}${count > 0 ? ` (${count} change${count === 1 ? "" : "s"})` : ""}`);
-  } else {
-    deps.log(result.output);
-    if (result.changes.length === 0) deps.error("jsonfix: no changes needed");
   }
+
+  if (options.diff) {
+    const label = file === "-" ? "stdin" : path.basename(file);
+    const diffText = unifiedDiff(text, result.output, label, `${label} (repaired)`);
+    if (diffText) deps.log(diffText);
+  } else if (!options.out) {
+    deps.log(result.output);
+  }
+
+  if (result.changes.length === 0 && !options.out) deps.error("jsonfix: no changes needed");
   return 0;
 }
 

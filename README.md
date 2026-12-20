@@ -2,11 +2,66 @@
 
 Repair broken JSON.
 
-A config saved by a hand-editing human, a log line pasted from JavaScript, a
-Python dict dumped with single quotes and `True`, a file that picked up a BOM
-and smart quotes on the way through a text editor - `jsonfix` repairs the
-common damage, tells you exactly what it changed and on which line, and
-refuses to write anything it could not prove is valid JSON.
+## What it solves
+
+`JSON.parse` fails with a position and nothing else:
+
+```
+SyntaxError: Expected property name or '}' in JSON at position 4 (line 2 column 3)
+```
+
+...on a config that a human hand-edited: a trailing comma, a `// comment`, single
+quotes, smart quotes from a text editor, a BOM, `NaN`, or a Python dict dumped
+with `True`. `jsonfix` repairs the common damage, tells you exactly what it
+changed and on which line, and refuses to write anything it could not prove is
+valid JSON.
+
+## Before / after
+
+Before - a hand-edited config:
+
+```json
+{
+  // app config
+  'name': 'demo',
+  "port": 3000,
+  "tags": ["a", "b",],
+  "ratio": NaN,
+  "enabled": True,
+}
+```
+
+After - `jsonfix broken.json`:
+
+```
+line 2: fixed // comment
+line 3: fixed single-quoted string
+line 5: fixed trailing comma
+line 6: fixed NaN, replaced with null because JSON cannot represent it
+line 8: fixed Python literal True, converted to true
+line 8: fixed trailing comma
+{
+  "name": "demo",
+  "port": 3000,
+  "tags": ["a", "b"],
+  "ratio": null,
+  "enabled": true
+}
+```
+
+Want to see exactly what changed, line by line, before trusting it?
+`jsonfix broken.json --diff` prints a unified diff instead of the repaired
+JSON.
+
+## When to use it
+
+- A `.json` config, `package.json`, `tsconfig.json` or fixture fails to parse
+  and the error message points at a character, not a cause.
+- A file went through a text editor, a chat, or a Windows clipboard and picked
+  up smart quotes, a BOM or CRLF oddities.
+- You pasted a JavaScript object literal or a Python dict and need real JSON.
+- You want to review a repair (`--diff`) before writing it (`--out`).
+- CI should fail on broken JSON without rewriting it (`--strict`).
 
 ## Install
 
@@ -21,7 +76,7 @@ Requires Node 24 or newer.
 ## Usage
 
 ```
-jsonfix <file> [--out fixed.json | --stdout] [--strict] [--watch]
+jsonfix <file> [--out fixed.json | --stdout] [--diff] [--strict] [--watch]
 ```
 
 `<file>` can be `-` to read stdin.
@@ -30,6 +85,7 @@ jsonfix <file> [--out fixed.json | --stdout] [--strict] [--watch]
 | --- | --- |
 | `--out <file>` | Write the repaired JSON there instead of stdout. Refuses to overwrite the input. |
 | `--stdout` | Print to stdout (the default). |
+| `--diff` | Print a unified diff of the repairs (before/after) to stdout instead of the repaired JSON. Works with `--out` and `--watch`; cannot be combined with `--strict`. |
 | `--strict` | Only report what is wrong. Never rewrites. Exit 1 if there is anything to report. |
 | `--watch` | Keep running and re-repair the file on every save (Ctrl+C to stop). Cannot read stdin. |
 | `--help`, `-h` | Show help. |
@@ -130,6 +186,7 @@ invalid JSON: Expected property name or '}' in JSON at position 4 (line 2 column
 src/
   lexer.ts   tolerant tokenizer (strings, comments, literals, line numbers)
   repair.ts  minimal-edit repair plus duplicate-key warnings
+  diff.ts    unified before/after diff for --diff
   args.ts    argument parsing and --help
   main.ts    orchestration, strict mode, output handling
   cli.ts     entry point
