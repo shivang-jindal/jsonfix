@@ -1,14 +1,40 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, watch, writeFileSync } from "node:fs";
 import path from "node:path";
 import { HELP, parseArgs, UsageError } from "./args.ts";
+import type { Options } from "./args.ts";
 import { repairJson } from "./repair.ts";
 
 export interface MainDeps {
   readFile: (file: string) => string;
   writeFile: (file: string, content: string) => void;
   resolve: (file: string) => string;
+  watch: (file: string, onChange: () => void) => () => void;
   log: (line: string) => void;
   error: (line: string) => void;
+}
+
+/**
+ * Watch the file's directory rather than the file: editors often save by
+ * replacing the file, which ends a watcher attached to the old inode.
+ * Events are debounced because one save can fire several of them.
+ */
+function defaultWatch(file: string, onChange: () => void): () => void {
+  const absolute = path.resolve(file);
+  const directory = path.dirname(absolute);
+  const base = path.basename(absolute);
+  let timer: NodeJS.Timeout | null = null;
+  const watcher = watch(directory, (_event, changed) => {
+    if (changed && changed.toString() !== base) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      onChange();
+    }, 60);
+  });
+  return () => {
+    if (timer) clearTimeout(timer);
+    watcher.close();
+  };
 }
 
 function defaultDeps(): MainDeps {
@@ -16,37 +42,14 @@ function defaultDeps(): MainDeps {
     readFile: (file) => (file === "-" ? readFileSync(0, "utf8") : readFileSync(file, "utf8")),
     writeFile: (file, content) => writeFileSync(file, content),
     resolve: (file) => path.resolve(file),
+    watch: defaultWatch,
     log: (line) => console.log(line),
     error: (line) => console.error(line),
   };
 }
 
-export function main(argv: string[], overrides: Partial<MainDeps> = {}): number {
-  const deps: MainDeps = { ...defaultDeps(), ...overrides };
-
-  let options;
-  try {
-    options = parseArgs(argv);
-  } catch (error) {
-    if (error instanceof UsageError) {
-      deps.error(`jsonfix: ${error.message}`);
-      deps.error("Try 'jsonfix --help'.");
-      return 2;
-    }
-    throw error;
-  }
-
-  if (options.help) {
-    deps.log(HELP);
-    return 0;
-  }
-
-  const file = options.file ?? "-";
-  if (options.out && file !== "-" && deps.resolve(options.out) === deps.resolve(file)) {
-    deps.error(`jsonfix: refusing to overwrite the input file (${file}); choose another --out or use --stdout`);
-    return 2;
-  }
-
+/** One repair pass. Returns the exit code the one-shot mode would use. */
+function runOnce(file: string, options: Options, deps: MainDeps): number {
   let text: string;
   try {
     text = deps.readFile(file);
@@ -98,4 +101,50 @@ export function main(argv: string[], overrides: Partial<MainDeps> = {}): number 
     if (result.changes.length === 0) deps.error("jsonfix: no changes needed");
   }
   return 0;
+}
+
+export function main(argv: string[], overrides: Partial<MainDeps> = {}): number {
+  const deps: MainDeps = { ...defaultDeps(), ...overrides };
+
+  let options;
+  try {
+    options = parseArgs(argv);
+  } catch (error) {
+    if (error instanceof UsageError) {
+      deps.error(`jsonfix: ${error.message}`);
+      deps.error("Try 'jsonfix --help'.");
+      return 2;
+    }
+    throw error;
+  }
+
+  if (options.help) {
+    deps.log(HELP);
+    return 0;
+  }
+
+  const file = options.file ?? "-";
+  if (options.out && file !== "-" && deps.resolve(options.out) === deps.resolve(file)) {
+    deps.error(`jsonfix: refusing to overwrite the input file (${file}); choose another --out or use --stdout`);
+    return 2;
+  }
+
+  if (options.watch) {
+    if (file === "-") {
+      deps.error("jsonfix: --watch needs a file, not stdin");
+      return 2;
+    }
+    let pass = 0;
+    const tick = (): void => {
+      pass += 1;
+      deps.error(`jsonfix: pass ${pass} for ${file}`);
+      runOnce(file, options, deps);
+    };
+    deps.error(`watching ${file} for changes (Ctrl+C to stop)`);
+    tick();
+    deps.watch(file, tick);
+    return 0;
+  }
+
+  return runOnce(file, options, deps);
 }

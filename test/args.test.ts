@@ -25,6 +25,11 @@ describe("parseArgs", () => {
     assert.equal(options.strict, true);
   });
 
+  it("takes --watch", () => {
+    assert.equal(parseArgs(["a.json", "--watch"]).watch, true);
+    assert.equal(parseArgs(["a.json"]).watch, false);
+  });
+
   it("rejects --out together with --stdout", () => {
     assert.throws(() => parseArgs(["a.json", "--out", "x.json", "--stdout"]), UsageError);
   });

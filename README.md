@@ -21,7 +21,7 @@ Requires Node 24 or newer.
 ## Usage
 
 ```
-jsonfix <file> [--out fixed.json | --stdout] [--strict]
+jsonfix <file> [--out fixed.json | --stdout] [--strict] [--watch]
 ```
 
 `<file>` can be `-` to read stdin.
@@ -31,6 +31,7 @@ jsonfix <file> [--out fixed.json | --stdout] [--strict]
 | `--out <file>` | Write the repaired JSON there instead of stdout. Refuses to overwrite the input. |
 | `--stdout` | Print to stdout (the default). |
 | `--strict` | Only report what is wrong. Never rewrites. Exit 1 if there is anything to report. |
+| `--watch` | Keep running and re-repair the file on every save (Ctrl+C to stop). Cannot read stdin. |
 | `--help`, `-h` | Show help. |
 
 Exit codes: `0` repaired or already valid, `1` could not be repaired (or
@@ -39,6 +40,14 @@ Exit codes: `0` repaired or already valid, `1` could not be repaired (or
 The repaired JSON goes to stdout (or `--out`); the change report goes to
 stderr, so `jsonfix x.json > clean.json` gives you clean JSON on stdout and
 the report in your terminal.
+
+### Watch mode
+
+`jsonfix broken.json --watch` repairs once, then watches the file and repairs
+it again on every save, printing each pass to stderr. A pass that cannot
+repair the file reports why and keeps watching - the next save is tried
+anyway. Both `--strict` (live report, no writing) and `--out` (rewrite the
+output file on each pass) work with `--watch`.
 
 ## What it fixes
 

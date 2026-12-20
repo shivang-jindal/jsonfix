@@ -124,4 +124,75 @@ describe("main", () => {
     assert.equal(written.length, 1);
     assert.equal(written[0][0], "somewhere.json");
   });
+
+  it("--watch repairs once, then again on every change", () => {
+    const h = harness();
+    let contents = "{name: 'demo',}";
+    let onChange: (() => void) | null = null;
+    const watched: string[] = [];
+    const code = main(["data.json", "--watch"], {
+      ...h.deps,
+      readFile: () => contents,
+      watch: (file, callback) => {
+        watched.push(file);
+        onChange = callback;
+        return () => {};
+      },
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(watched, ["data.json"]);
+    assert.match(h.err(), /watching data\.json/);
+    assert.match(h.err(), /pass 1/);
+    assert.deepEqual(JSON.parse(h.out().split("\n")[0]), { name: "demo" });
+
+    contents = '{"name": "changed"}';
+    assert.ok(onChange !== null);
+    (onChange as () => void)();
+    assert.match(h.err(), /pass 2/);
+    assert.deepEqual(JSON.parse(h.out().split("\n")[1]), { name: "changed" });
+  });
+
+  it("--watch keeps going when a pass cannot repair the file", () => {
+    const h = harness();
+    let contents = "{{{";
+    let onChange: (() => void) | null = null;
+    main(["data.json", "--watch"], {
+      ...h.deps,
+      readFile: () => contents,
+      watch: (_file, callback) => {
+        onChange = callback;
+        return () => {};
+      },
+    });
+    assert.match(h.err(), /nothing written/);
+
+    contents = '{"ok": true}';
+    (onChange as () => void)();
+    assert.deepEqual(JSON.parse(h.out()), { ok: true });
+  });
+
+  it("--watch with --out rewrites the output on each pass", () => {
+    const written: string[] = [];
+    const h = harness();
+    let contents = '{"a": 1,}';
+    let onChange: (() => void) | null = null;
+    main(["data.json", "--watch", "--out", "fixed.json"], {
+      ...h.deps,
+      readFile: () => contents,
+      writeFile: (_file, content) => written.push(content),
+      watch: (_file, callback) => {
+        onChange = callback;
+        return () => {};
+      },
+    });
+    contents = '{"a": 2,}';
+    (onChange as () => void)();
+    assert.deepEqual(written.map((text) => JSON.parse(text)), [{ a: 1 }, { a: 2 }]);
+  });
+
+  it("--watch refuses stdin", () => {
+    const h = harness();
+    assert.equal(main(["-", "--watch"], h.deps), 2);
+    assert.match(h.err(), /--watch needs a file/);
+  });
 });

@@ -3,6 +3,7 @@ export interface Options {
   out: string | null;
   stdout: boolean;
   strict: boolean;
+  watch: boolean;
   help: boolean;
 }
 
@@ -16,7 +17,7 @@ export class UsageError extends Error {
 export const HELP = `jsonfix - repair broken JSON
 
 Usage:
-  jsonfix <file> [--out fixed.json | --stdout] [--strict]
+  jsonfix <file> [--out fixed.json | --stdout] [--strict] [--watch]
 
 Arguments:
   <file>        JSON file to repair (use - to read stdin)
@@ -26,6 +27,8 @@ Options:
   --stdout      Print the repaired JSON to stdout (the default)
   --strict      Only report what is wrong; never rewrite. Exits 1 when there
                 is anything to report
+  --watch       Keep running and re-repair the file every time it changes
+                (cannot be combined with stdin; Ctrl+C to stop)
   --help, -h    Show this help
 
 Repairs trailing commas, single quotes, unquoted keys, // and /* */ comments,
@@ -38,7 +41,7 @@ Exit codes: 0 repaired or already valid, 1 could not be repaired (or --strict
 found problems), 2 usage or read error.`;
 
 export function parseArgs(argv: string[]): Options {
-  const options: Options = { file: null, out: null, stdout: false, strict: false, help: false };
+  const options: Options = { file: null, out: null, stdout: false, strict: false, watch: false, help: false };
   const positional: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -54,6 +57,8 @@ export function parseArgs(argv: string[]): Options {
       options.stdout = true;
     } else if (arg === "--strict") {
       options.strict = true;
+    } else if (arg === "--watch") {
+      options.watch = true;
     } else if (arg === "--help" || arg === "-h") {
       options.help = true;
     } else if (arg.startsWith("-") && arg !== "-") {
